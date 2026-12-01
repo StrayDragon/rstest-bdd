@@ -126,15 +126,28 @@ fn build_dep_info_outcome() -> DepInfoOutcome {
     // letter's case, while the expected path is normalized for stable
     // cross-platform comparison.
     let primary_rule = primary_rule.replace('\\', "/").to_lowercase();
-    let expected = fixtures::normalize_dep_path(&fixtures::scratch_feature_file());
+    // `mbx` can redirect the child build away from the workspace target, so
+    // derive the scratch fixture root from the dep-info paths themselves.
+    let fixture_marker = "/tests/rebuild-invalidation/fixture";
+    let scratch_fixture = primary_rule
+        .split_whitespace()
+        .find_map(|token| {
+            token
+                .find(fixture_marker)
+                .map(|idx| PathBuf::from(&token[..idx + fixture_marker.len()]))
+        })
+        .unwrap_or_else(fixtures::scratch_fixture_dir);
+    let expected = fixtures::normalize_dep_path(&scratch_fixture.join("tests/features/invalidation.feature"))
+        .to_lowercase();
     let entry_count = primary_rule.split(&expected).count().saturating_sub(1);
     // The `scenarios!` directory's filtered-out file: it is parsed by the
     // macro (its scenarios are excluded by the `tags =` filter, generating no
     // tests), so it must still appear in dep-info for an edit to trigger a
     // rebuild.
     let no_match = fixtures::normalize_dep_path(
-        &fixtures::scratch_fixture_dir().join("tests/features/scenarios_dir/no_match.feature"),
-    );
+        &scratch_fixture.join("tests/features/scenarios_dir/no_match.feature"),
+    )
+    .to_lowercase();
     let scenarios_no_match_tracked = primary_rule.contains(&no_match);
     outcome::DepInfoOutcome {
         dep_info_entry_count: entry_count,
