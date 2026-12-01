@@ -102,9 +102,8 @@ fn run_feature_tracking_test(t: &trybuild::TestCases) {
     t.pass(macros_fixture(MacroFixtureCase::from("scenario_feature_tracking.rs")).as_std_path());
 }
 
-fn run_failing_macro_tests(t: &trybuild::TestCases) {
+fn run_failing_macro_tests(t: &trybuild::TestCases) -> io::Result<()> {
     for case in [
-        MacroFixtureCase::from("scenario_missing_file.rs"),
         MacroFixtureCase::from("scenario_missing_name.rs"),
         MacroFixtureCase::from("scenario_missing_name_empty.rs"),
         MacroFixtureCase::from("scenario_missing_path.rs"),
@@ -120,7 +119,6 @@ fn run_failing_macro_tests(t: &trybuild::TestCases) {
         MacroFixtureCase::from("step_nested_pattern.rs"),
         MacroFixtureCase::from("scenarios_fixtures_duplicate.rs"),
         MacroFixtureCase::from("scenarios_fixtures_malformed.rs"),
-        MacroFixtureCase::from("scenarios_autodiscovery_invalid_path.rs"),
         MacroFixtureCase::from("outline_undefined_placeholder.rs"),
         MacroFixtureCase::from("scenario_harness_invalid.rs"),
         MacroFixtureCase::from("scenario_attributes_invalid.rs"),
@@ -136,6 +134,18 @@ fn run_failing_macro_tests(t: &trybuild::TestCases) {
     ] {
         t.compile_fail(macros_fixture(case).as_std_path());
     }
+
+    for case in [
+        "scenario_missing_file.rs",
+        "scenarios_autodiscovery_invalid_path.rs",
+    ] {
+        compile_fail_with_normalized_output(
+            macros_fixture(MacroFixtureCase::from(case)),
+            &[normalize_fixture_paths],
+        )?;
+    }
+
+    Ok(())
 }
 
 fn run_failing_ui_tests(t: &trybuild::TestCases) -> io::Result<()> {

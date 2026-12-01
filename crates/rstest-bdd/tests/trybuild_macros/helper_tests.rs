@@ -216,6 +216,16 @@ fn normalize_fixture_paths_rewrites_absolute_fixture_paths() {
 }
 
 #[test]
+fn normalize_fixture_paths_rewrites_unreported_target_root() {
+    let input = "error: feature file not found: /cache/target/tests/trybuild/rstest-bdd/tests/features/x.feature\n";
+    let expected = "error: feature file not found: $WORKSPACE/target/tests/trybuild/rstest-bdd/tests/features/x.feature\n";
+    assert_eq!(
+        normalize_fixture_paths(NormalizerInput::from(input)),
+        expected
+    );
+}
+
+#[test]
 fn normalize_fixture_paths_is_idempotent_for_normalized_input() {
     let dollar = '$';
     let input = format!(" --> {dollar}DIR/example.rs:4:2");

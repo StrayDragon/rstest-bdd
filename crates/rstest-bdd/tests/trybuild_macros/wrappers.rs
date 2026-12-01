@@ -92,12 +92,43 @@ pub(crate) fn normalize_fixture_paths(input: NormalizerInput<'_>) -> String {
 }
 
 fn normalize_target_dir(text: &str) -> String {
-    env::var_os("CARGO_TARGET_DIR")
+    let normalized = env::var_os("CARGO_TARGET_DIR")
         .and_then(|value| value.into_string().ok())
         .map_or_else(
             || text.to_owned(),
             |target_dir| text.replace(target_dir.as_str(), "$WORKSPACE/target"),
-        )
+        );
+
+    normalize_unreported_target_root(&normalized)
+}
+
+/// Replace a target root that Cargo metadata reports outside the workspace.
+///
+/// Some runners (for example mbx) build under a cache directory while
+/// `CARGO_TARGET_DIR` still names the workspace target. Trybuild then emits the
+/// cache path, which the exact replacement above cannot see. The
+/// `/tests/trybuild/` suffix identifies the path without guessing the root.
+fn normalize_unreported_target_root(text: &str) -> String {
+    const MARKER: &str = "/tests/trybuild/";
+    let mut normalized = String::with_capacity(text.len());
+    let mut copied = 0;
+
+    for (marker_start, _) in text.match_indices(MARKER) {
+        let path_start = text[..marker_start]
+            .rfind(|character: char| {
+                character.is_whitespace() || matches!(character, '`' | '"' | '\'')
+            })
+            .map_or(0, |index| index + 1);
+        if path_start < copied || !text[path_start..marker_start].starts_with('/') {
+            continue;
+        }
+        normalized.push_str(&text[copied..path_start]);
+        normalized.push_str("$WORKSPACE/target");
+        copied = marker_start;
+    }
+
+    normalized.push_str(&text[copied..]);
+    normalized
 }
 
 fn normalize_fixture_path_line(line: FixturePathLine<'_>) -> String {
