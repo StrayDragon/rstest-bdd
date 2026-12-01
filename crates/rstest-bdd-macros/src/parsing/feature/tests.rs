@@ -9,7 +9,7 @@ mod support;
 
 use gherkin::StepType;
 use rstest::rstest;
-use support::{FeatureBuilder, StepBuilder};
+use support::{FeatureBuilder, RuleBuilder, StepBuilder};
 
 use super::*;
 
@@ -80,6 +80,97 @@ Scenario: demo
         second.scenarios.iter().map(|s| &s.name).collect::<Vec<_>>(),
         "cached feature scenario names differ",
     );
+}
+
+#[test]
+fn merges_rule_tags_into_base_tags() {
+    let rule = RuleBuilder::new("rule", 10)
+        .with_tags(&["@rule"])
+        .with_scenario(
+            "run",
+            vec![StepBuilder::new(StepType::Given, "step").build()],
+            20,
+        )
+        .build();
+
+    let feature = FeatureBuilder::new("demo")
+        .with_tags(&["@feature"])
+        .with_rule(rule)
+        .build();
+
+    let data = extract_scenario_steps(&feature, None).expect("rule scenario should extract");
+    assert_eq!(data.tags, vec!["@feature", "@rule"]);
+}
+
+#[test]
+fn rule_background_and_tags_from_parsed_feature() {
+    let input = r#"@feature
+Feature: rule background
+  Background:
+    Given feature setup
+
+  @rule
+  Rule: rule
+    Background:
+      Given rule setup
+
+    @scenario
+    Scenario: run
+      When action
+"#;
+
+    let feature = Feature::parse(input, GherkinEnv::default()).expect("feature should parse");
+    let data = extract_scenario_steps(&feature, None).expect("rule scenario should extract");
+
+    assert_eq!(
+        data.steps
+            .iter()
+            .map(|step| step.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["feature setup", "rule setup", "action"],
+    );
+    assert_eq!(data.tags, vec!["@feature", "@rule", "@scenario"]);
+}
+
+#[test]
+fn top_level_scenario_does_not_inherit_rule_background() {
+    let input = r#"@feature
+Feature: mixed
+  Scenario: top
+    Given top step
+
+  @rule
+  Rule: rule
+    Background:
+      Given rule setup
+
+    @scenario
+    Scenario: nested
+      When rule action
+"#;
+
+    let feature = Feature::parse(input, GherkinEnv::default()).expect("feature should parse");
+
+    let top = extract_scenario_steps(&feature, Some(0)).expect("top-level scenario should extract");
+    assert_eq!(
+        top.steps
+            .iter()
+            .map(|step| step.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["top step"],
+    );
+    assert_eq!(top.tags, vec!["@feature"]);
+
+    let nested = extract_scenario_steps(&feature, Some(1)).expect("rule scenario should extract");
+    assert_eq!(
+        nested
+            .steps
+            .iter()
+            .map(|step| step.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["rule setup", "rule action"],
+    );
+    assert_eq!(nested.tags, vec!["@feature", "@rule", "@scenario"]);
 }
 
 #[cfg(feature = "compile-time-validation")]

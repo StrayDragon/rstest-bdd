@@ -1,6 +1,6 @@
 //! Test support builders for feature parsing tests.
 
-use gherkin::{Background, Examples, LineCol, Scenario, Span, Step, StepType, Table};
+use gherkin::{Background, Examples, LineCol, Rule, Scenario, Span, Step, StepType, Table};
 
 use super::{ParsedStep, ScenarioData as ExtractedScenarioData, extract_scenario_steps};
 
@@ -138,10 +138,80 @@ impl ExamplesBuilder {
     }
 }
 
+/// Builder for constructing `Rule` nodes in test support.
+pub(super) struct RuleBuilder {
+    name: String,
+    line: usize,
+    background: Option<Vec<Step>>,
+    scenarios: Vec<Scenario>,
+    tags: Vec<String>,
+}
+
+impl RuleBuilder {
+    pub(super) fn new(name: &str, line: usize) -> Self {
+        Self {
+            name: name.to_owned(),
+            line,
+            background: None,
+            scenarios: Vec::new(),
+            tags: Vec::new(),
+        }
+    }
+
+    pub(super) fn with_background(mut self, steps: Vec<Step>) -> Self {
+        self.background = Some(steps);
+        self
+    }
+
+    pub(super) fn with_tags(mut self, tags: &[&str]) -> Self {
+        self.tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
+        self
+    }
+
+    pub(super) fn with_scenario(mut self, name: &str, steps: Vec<Step>, line: usize) -> Self {
+        self.scenarios.push(Scenario {
+            keyword: "Scenario".into(),
+            name: name.to_owned(),
+            description: None,
+            steps,
+            examples: Vec::new(),
+            tags: Vec::new(),
+            span: zero_span(),
+            position: LineCol { line, col: 0 },
+        });
+        self
+    }
+
+    pub(super) fn build(self) -> Rule {
+        Rule {
+            keyword: "Rule".into(),
+            name: self.name,
+            description: None,
+            background: self.background.map(|steps| Background {
+                keyword: "Background".into(),
+                name: String::new(),
+                description: None,
+                steps,
+                span: zero_span(),
+                position: zero_pos(),
+            }),
+            scenarios: self.scenarios,
+            tags: self.tags,
+            span: zero_span(),
+            position: LineCol {
+                line: self.line,
+                col: 0,
+            },
+        }
+    }
+}
+
 pub(super) struct FeatureBuilder {
     name: String,
     background: Option<Vec<Step>>,
     scenarios: Vec<Scenario>,
+    rules: Vec<Rule>,
+    tags: Vec<String>,
 }
 
 /// Internal parameter object staging scenario data before conversion to `gherkin::Scenario`.
@@ -181,6 +251,8 @@ impl FeatureBuilder {
             name: name.to_owned(),
             background: None,
             scenarios: Vec::new(),
+            rules: Vec::new(),
+            tags: Vec::new(),
         }
     }
 
@@ -225,7 +297,23 @@ impl FeatureBuilder {
         self
     }
 
+    pub(super) fn with_tags(mut self, tags: &[&str]) -> Self {
+        self.tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
+        self
+    }
+
+    /// Add a rule and hoist its scenarios into the flattened scenario list,
+    /// matching the parser behaviour exercised by the runner.
+    pub(super) fn with_rule(mut self, rule: Rule) -> Self {
+        self.scenarios.extend(rule.scenarios.clone());
+        self.rules.push(rule);
+        self
+    }
+
     pub(super) fn build(self) -> gherkin::Feature {
+        let mut scenarios = self.scenarios;
+        scenarios.sort_by_key(|scenario| scenario.position.line);
+
         gherkin::Feature {
             keyword: "Feature".into(),
             name: self.name,
@@ -238,9 +326,9 @@ impl FeatureBuilder {
                 span: zero_span(),
                 position: zero_pos(),
             }),
-            scenarios: self.scenarios,
-            rules: Vec::new(),
-            tags: Vec::new(),
+            scenarios,
+            rules: self.rules,
+            tags: self.tags,
             span: zero_span(),
             position: zero_pos(),
             path: None,

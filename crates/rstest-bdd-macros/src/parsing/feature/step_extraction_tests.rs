@@ -11,7 +11,13 @@ use gherkin::StepType;
 use rstest::rstest;
 
 use super::{
-    support::{ExamplesBuilder, FeatureBuilder, StepBuilder, assert_feature_extraction},
+    support::{
+        ExamplesBuilder,
+        FeatureBuilder,
+        RuleBuilder,
+        StepBuilder,
+        assert_feature_extraction,
+    },
     *,
 };
 
@@ -324,4 +330,55 @@ fn extracts_scenario_steps(
     #[case] index: Option<usize>,
 ) {
     assert_feature_extraction(feature, &expected, index);
+}
+
+#[test]
+fn prepends_feature_then_rule_background() {
+    let rule = RuleBuilder::new("rule", 10)
+        .with_background(vec![
+            StepBuilder::new(StepType::Given, "rule setup").build(),
+        ])
+        .with_scenario(
+            "run",
+            vec![StepBuilder::new(StepType::When, "action").build()],
+            20,
+        )
+        .build();
+
+    let feature = FeatureBuilder::new("example")
+        .with_background(vec![
+            StepBuilder::new(StepType::Given, "feature setup").build(),
+        ])
+        .with_rule(rule);
+
+    assert_feature_extraction(
+        feature,
+        &[
+            ParsedStep {
+                keyword: crate::StepKeyword::Given,
+                text: "feature setup".to_owned(),
+                docstring: None,
+                table: None,
+                #[cfg(feature = "compile-time-validation")]
+                span: proc_macro2::Span::call_site(),
+            },
+            ParsedStep {
+                keyword: crate::StepKeyword::Given,
+                text: "rule setup".to_owned(),
+                docstring: None,
+                table: None,
+                #[cfg(feature = "compile-time-validation")]
+                span: proc_macro2::Span::call_site(),
+            },
+            ParsedStep {
+                keyword: crate::StepKeyword::When,
+                text: "action".to_owned(),
+                docstring: None,
+                table: None,
+                #[cfg(feature = "compile-time-validation")]
+                span: proc_macro2::Span::call_site(),
+            },
+        ],
+        None,
+    );
 }

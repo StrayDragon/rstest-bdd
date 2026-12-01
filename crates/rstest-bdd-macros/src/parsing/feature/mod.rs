@@ -6,7 +6,7 @@ use std::{
     sync::{LazyLock, RwLock},
 };
 
-use gherkin::{Feature, GherkinEnv, Scenario, Step};
+use gherkin::{Feature, GherkinEnv, Rule, Scenario, Step};
 
 use crate::{
     parsing::{
@@ -218,11 +218,12 @@ pub(crate) fn extract_scenario_steps(
         error_to_tokens(&syn::Error::new(proc_macro2::Span::call_site(), msg))
     })?;
 
-    let steps = iter_parsed_steps_with_background(feature, scenario)
+    let rule = parent_rule(feature, scenario);
+    let steps = iter_parsed_steps_with_background(feature, rule, scenario)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|err| error_to_tokens(&err))?;
 
-    let base_tags = collect_base_tags(feature, scenario);
+    let base_tags = collect_base_tags(feature, rule, scenario);
     let examples = crate::parsing::examples::extract_examples(scenario, &base_tags)?;
 
     Ok(ScenarioData {
@@ -237,28 +238,51 @@ pub(crate) fn extract_scenario_steps(
 #[cfg(test)]
 mod tests;
 
-/// Return scenario steps, prefixing any feature `Background` steps.
+/// Find the rule that owns a scenario in the flattened feature view.
+///
+/// The parser hoists rule scenarios into `Feature.scenarios`; the hoisted
+/// clone keeps the original source line and name, so the parent rule can be
+/// recovered without changing the public AST shape.
+fn parent_rule<'a>(feature: &'a Feature, scenario: &Scenario) -> Option<&'a Rule> {
+    feature.rules.iter().find(|rule| {
+        rule.scenarios.iter().any(|candidate| {
+            candidate.position.line == scenario.position.line && candidate.name == scenario.name
+        })
+    })
+}
+
+/// Return scenario steps, prefixing feature and rule `Background` steps.
 ///
 /// Keeping this logic in a dedicated helper keeps `extract_scenario_steps`
 /// focused on scenario selection, tagging, and examples extraction, whilst
 /// letting callers decide how to collect or extend the resulting iterator.
 fn iter_parsed_steps_with_background<'a>(
     feature: &'a Feature,
+    rule: Option<&'a Rule>,
     scenario: &'a Scenario,
 ) -> impl Iterator<Item = Result<ParsedStep, syn::Error>> + 'a {
-    feature
+    let feature_background = feature
         .background
-        .as_ref()
+        .iter()
+        .flat_map(|background| background.steps.iter());
+    let rule_background = rule
         .into_iter()
-        .flat_map(|background| background.steps.iter())
+        .flat_map(|rule| rule.background.iter())
+        .flat_map(|background| background.steps.iter());
+
+    feature_background
+        .chain(rule_background)
         .chain(scenario.steps.iter())
         .map(ParsedStep::try_from)
 }
 
-/// Provides the internal `collect_base_tags` operation.
-fn collect_base_tags(feature: &Feature, scenario: &Scenario) -> Vec<String> {
+/// Merge feature, rule, and scenario tags in source order.
+fn collect_base_tags(feature: &Feature, rule: Option<&Rule>, scenario: &Scenario) -> Vec<String> {
     let mut tags = Vec::new();
     tags::extend_tag_set(&mut tags, &feature.tags);
+    if let Some(rule) = rule {
+        tags::extend_tag_set(&mut tags, &rule.tags);
+    }
     tags::extend_tag_set(&mut tags, &scenario.tags);
     tags
 }
