@@ -132,10 +132,18 @@ fn try_scenario(
     let ScenarioData {
         name: scenario_name,
         steps,
-        examples,
+        mut examples,
         tags,
         line,
     } = scenario_data;
+    // VENDORED PATCH (xylitol): a step-less scenario outline carries only a
+    // data table (state machine / flow / decision table). Its Examples columns
+    // are not test parameters; treat it as a plain scenario so the binding
+    // compiles without synthetic parameters. Step-bearing outlines keep the
+    // existing parameter validation and per-row expansion.
+    if steps.is_empty() {
+        examples = None;
+    }
     let allow_skipped = crate::codegen::scenario::scenario_allows_skip(&tags);
 
     // Validate placeholder references in scenario outline steps
