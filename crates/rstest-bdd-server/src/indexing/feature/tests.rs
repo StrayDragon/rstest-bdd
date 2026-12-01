@@ -137,6 +137,28 @@ fn regular_scenario_not_indexed_as_outline() {
 }
 
 #[test]
+fn indexes_rule_scenarios_once() {
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join("rules.feature");
+
+    let feature = concat!(
+        "Feature: rules\n",
+        "  Rule: business rule\n",
+        "    Scenario Outline: outline in rule\n",
+        "      Given the system has <count> items\n",
+        "      Examples:\n",
+        "        | count |\n",
+        "        | 5     |\n",
+    );
+
+    let index = index_feature(&path, feature);
+    assert_eq!(index.steps.len(), 1);
+    assert_eq!(index.scenario_outlines.len(), 1);
+    assert_eq!(index.example_columns.len(), 1);
+    assert_eq!(index.example_columns[0].name, "count");
+}
+
+#[test]
 fn docstring_span_includes_backtick_delimiters() {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join("ticks.feature");

@@ -130,7 +130,7 @@ fn index_feature_text(
 
     process_scenarios(
         source,
-        &feature.scenarios,
+        top_level_scenarios(&feature),
         &mut accumulators,
         &feature_background_indices,
     )?;
@@ -150,10 +150,31 @@ fn index_feature_text(
     })
 }
 
+/// Iterate scenarios declared directly on the feature.
+///
+/// `Feature::scenarios` also contains clones hoisted from rules for consumers
+/// that only understand the flat list. Those clones are indexed through
+/// `process_rule` instead, so filtering them here keeps each rule scenario in
+/// the index exactly once.
+fn top_level_scenarios(feature: &gherkin::Feature) -> impl Iterator<Item = &gherkin::Scenario> {
+    feature
+        .scenarios
+        .iter()
+        .filter(|scenario| !belongs_to_rule(feature, scenario))
+}
+
+fn belongs_to_rule(feature: &gherkin::Feature, scenario: &gherkin::Scenario) -> bool {
+    feature.rules.iter().any(|rule| {
+        rule.scenarios.iter().any(|candidate| {
+            candidate.position.line == scenario.position.line && candidate.name == scenario.name
+        })
+    })
+}
+
 /// Process a list of scenarios, indexing their steps and building scenario outlines.
-fn process_scenarios(
+fn process_scenarios<'a>(
     source: FeatureSource<'_>,
-    scenarios: &[gherkin::Scenario],
+    scenarios: impl IntoIterator<Item = &'a gherkin::Scenario>,
     accumulators: &mut IndexingAccumulators<'_>,
     background_step_indices: &[usize],
 ) -> Result<(), FeatureIndexError> {
@@ -199,7 +220,7 @@ fn process_rule(
 
     process_scenarios(
         source,
-        &rule.scenarios,
+        rule.scenarios.iter(),
         accumulators,
         &combined_background_indices,
     )

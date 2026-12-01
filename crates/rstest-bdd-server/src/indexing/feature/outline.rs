@@ -5,7 +5,7 @@
 
 use gherkin::Span;
 
-use super::{FeatureSource, table::extract_header_cell_spans};
+use super::{FeatureSource, table::extract_header_cell_spans, top_level_scenarios};
 use crate::indexing::{IndexedExampleColumn, IndexedExamplesTable, IndexedScenarioOutline};
 
 /// Step index ranges for building a scenario outline.
@@ -114,7 +114,7 @@ pub(super) fn extract_example_columns(
     feature: &gherkin::Feature,
 ) -> Vec<IndexedExampleColumn> {
     let mut columns = Vec::new();
-    for scenario in &feature.scenarios {
+    for scenario in top_level_scenarios(feature) {
         collect_example_columns_for_scenario(source, &scenario.examples, &mut columns);
     }
     for rule in &feature.rules {
