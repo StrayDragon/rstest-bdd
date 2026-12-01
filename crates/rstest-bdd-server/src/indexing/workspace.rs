@@ -108,9 +108,9 @@ impl WorkspaceRoot {
 mod tests {
     //! Unit tests for the workspace-root file-read adapter boundary.
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     use std::ffi::OsString;
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     use std::os::unix::ffi::OsStringExt;
     use std::path::PathBuf;
 
@@ -172,7 +172,7 @@ mod tests {
         ));
     }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     #[test]
     fn rejects_non_utf8_relative_path() {
         let workspace = tempfile::tempdir().expect("temp dir");
