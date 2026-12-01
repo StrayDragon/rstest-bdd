@@ -130,6 +130,14 @@ fn process_scenario(
     used_names: &mut HashSet<String>,
 ) -> Result<Option<TokenStream2>, TokenStream2> {
     let mut data = extract_scenario_steps(feature, Some(index))?;
+    // VENDORED PATCH (xylitol): a step-less scenario outline carries only a
+    // data table (state machine / flow / decision table). Its Examples columns
+    // are not test parameters; treat it as a plain scenario so the binding
+    // compiles without synthetic parameters. Step-bearing outlines keep the
+    // existing parameter validation and per-row expansion.
+    if data.steps.is_empty() {
+        data.examples = None;
+    }
     if !ctx
         .tag_filter
         .is_none_or(|filter| data.filter_by_tags(filter))

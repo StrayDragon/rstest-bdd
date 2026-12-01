@@ -125,7 +125,7 @@ fn resolve_scenario(
     let tag_filter = parse_tag_filter(tag_filter.clone())?;
     ensure_feature_not_empty(path_lit, &feature)?;
     let candidate_indices = resolve_candidate_indices(selector.as_ref(), &feature, path_lit)?;
-    let data = select_scenario(
+    let mut data = select_scenario(
         ScenarioLookup {
             feature: &feature,
             candidate_indices: &candidate_indices,
@@ -134,6 +134,15 @@ fn resolve_scenario(
         selector.as_ref(),
         path_lit,
     )?;
+
+    // VENDORED PATCH (xylitol): a step-less scenario outline carries only a
+    // data table (state machine / flow / decision table). Its Examples columns
+    // are not test parameters; treat it as a plain scenario so the binding
+    // compiles without synthetic parameters. Step-bearing outlines keep the
+    // existing parameter validation and per-row expansion.
+    if data.steps.is_empty() {
+        data.examples = None;
+    }
 
     // Decision D3: the embedded feature path is manifest-relative within the
     // crate, absolute otherwise (see `manifest_relative_feature_path`).
