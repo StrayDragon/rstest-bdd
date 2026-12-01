@@ -350,8 +350,7 @@ dependencies = [
 [[package]]
 name = "gherkin"
 version = "0.16.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9e2c0d8c632f8a251ce9a8198079b1022adc586ff4e3d33e18debd40eb463b31"
+source = "git+https://github.com/StrayDragon/gherkin.git?branch=main#281f3b7ba2fa4d81a5ffff3e1142665b1e6944ff"
 dependencies = [
  "heck",
  "peg",
